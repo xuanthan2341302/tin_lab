@@ -91,11 +91,39 @@ async function handleApiRequest(
     if (pathname === '/api/health' && method === 'GET') {
       const dbStatus = await pingNeonDatabase(env)
       const projectId = resolveFirebaseProjectId(env)
+      const backendOrigin = env.BACKEND_ORIGIN?.trim() ?? ''
+      let documentApiBackendConnected: boolean | null = null
+      let documentApiBackendHealth: Record<string, unknown> | null = null
+      if (backendOrigin) {
+        try {
+          const parsedOrigin = new URL(backendOrigin)
+          if (parsedOrigin.protocol === 'https:' && !parsedOrigin.username && !parsedOrigin.password) {
+            const backendResponse = await fetch(new URL('/api/health', parsedOrigin.origin), {
+              headers: { Accept: 'application/json' },
+              signal: AbortSignal.timeout(5000),
+            })
+            const payload: unknown = await backendResponse.json()
+            if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+              documentApiBackendHealth = payload as Record<string, unknown>
+              documentApiBackendConnected = backendResponse.ok && documentApiBackendHealth.ok === true
+            } else {
+              documentApiBackendConnected = false
+            }
+          } else {
+            documentApiBackendConnected = false
+          }
+        } catch {
+          documentApiBackendConnected = false
+        }
+      }
       return jsonResponse(
         {
           ok: true,
           runtime: 'cloudflare-workers',
           mode: 'basic-operations-phase-1',
+          documentApiBackendConfigured: Boolean(backendOrigin),
+          documentApiBackendConnected,
+          documentApiBackendHealth,
           databaseEngine: 'Neon PostgreSQL',
           databaseDriver: 'neon-serverless-websocket-transactions',
           databaseConfigured: dbStatus.configured,
