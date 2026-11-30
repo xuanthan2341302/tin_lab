@@ -21,7 +21,7 @@ Configure these in the container host's secret/environment settings; never commi
 - `GEMINI_API_KEY`: Gemini Developer API key for document AI
 - `DRIVE_STORAGE_ACCOUNT_EMAIL`: optional, used for Google Drive storage identity
 
-The database schema/migrations used by the Node API must already be applied to the PostgreSQL database it connects to. The Node API's `SQL_*` database settings are distinct from the Cloudflare Worker's `DATABASE_URL`; do not assume they point to the same database.
+The database schema/migrations used by the Node API must already be applied to the PostgreSQL database it connects to. The Node API's `SQL_*` database settings are distinct from the Cloudflare Worker's `DATABASE_URL`; do not assume they point to the same database. If using Cloud Run, attach a Google service account that can verify Firebase Authentication ID tokens and grant it the required Cloud SQL connection access. The app initializes Firebase Admin with Application Default Credentials, so do not place a service-account private key in the repository.
 
 ## Connect Cloudflare Worker
 
