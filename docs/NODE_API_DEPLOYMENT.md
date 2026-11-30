@@ -14,14 +14,12 @@ The container listens on `0.0.0.0:$PORT` (default 8080).
 
 Configure these in the container host's secret/environment settings; never commit their values:
 
-- `SQL_HOST`: PostgreSQL host or Cloud SQL Unix socket path
-- `SQL_DB_NAME`: database name
-- `SQL_USER`: database user
-- `SQL_PASSWORD`: database password
+- `DATABASE_URL`: recommended; the same Neon PostgreSQL connection string configured as the Cloudflare Worker's `DATABASE_URL`. The Node API uses the same Drizzle schema as the Worker.
+- Alternatively, `SQL_HOST`, `SQL_DB_NAME`, `SQL_USER`, and `SQL_PASSWORD` for a direct PostgreSQL / Cloud SQL connection (legacy mode).
 - `GEMINI_API_KEY`: Gemini Developer API key for document AI
 - `DRIVE_STORAGE_ACCOUNT_EMAIL`: optional, used for Google Drive storage identity
 
-The database schema/migrations used by the Node API must already be applied to the PostgreSQL database it connects to. The Node API's `SQL_*` database settings are distinct from the Cloudflare Worker's `DATABASE_URL`; do not assume they point to the same database. If using Cloud Run, attach a Google service account that can verify Firebase Authentication ID tokens and grant it the required Cloud SQL connection access. The app initializes Firebase Admin with Application Default Credentials, so do not place a service-account private key in the repository.
+The Node API and Worker import the same Drizzle schema from `src/db/schema.ts`; run the existing Neon migration before using either service. Prefer `DATABASE_URL` so document metadata, question drafts, and exam data stay in the same database. If using Cloud Run, attach a Google service account with the required Firebase Admin permissions. The app initializes Firebase Admin with Application Default Credentials, so do not place a service-account private key in the repository.
 
 ## Connect Cloudflare Worker
 
