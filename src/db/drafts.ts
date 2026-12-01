@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { db } from './index.ts'
 import { questionImportDrafts } from './schema.ts'
 import type {
@@ -108,7 +108,11 @@ export async function getQuestionImportDraftById(
   const rows = await db
     .select()
     .from(questionImportDrafts)
-    .where(eq(questionImportDrafts.id, draftId))
+    .where(
+      ownerUid
+        ? and(eq(questionImportDrafts.id, draftId), eq(questionImportDrafts.ownerUid, ownerUid))
+        : eq(questionImportDrafts.id, draftId)
+    )
     .limit(1)
 
   return rows[0] ? serializeDraft(rows[0]) : null
@@ -149,7 +153,11 @@ export async function updateQuestionImportDraft(params: {
   const [updated] = await db
     .update(questionImportDrafts)
     .set(patch)
-    .where(eq(questionImportDrafts.id, params.draftId))
+    .where(
+      params.ownerUid
+        ? and(eq(questionImportDrafts.id, params.draftId), eq(questionImportDrafts.ownerUid, params.ownerUid))
+        : eq(questionImportDrafts.id, params.draftId)
+    )
     .returning()
 
   return updated ? serializeDraft(updated) : null
@@ -163,7 +171,11 @@ export async function deleteQuestionImportDraftById(
   // NEVER deletes original files stored on Google Drive or teacher_documents.
   const rows = await db
     .delete(questionImportDrafts)
-    .where(eq(questionImportDrafts.id, draftId))
+    .where(
+      ownerUid
+        ? and(eq(questionImportDrafts.id, draftId), eq(questionImportDrafts.ownerUid, ownerUid))
+        : eq(questionImportDrafts.id, draftId)
+    )
     .returning()
 
   return rows.length > 0

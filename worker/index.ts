@@ -91,11 +91,39 @@ async function handleApiRequest(
     if (pathname === '/api/health' && method === 'GET') {
       const dbStatus = await pingNeonDatabase(env)
       const projectId = resolveFirebaseProjectId(env)
+      const backendOrigin = env.BACKEND_ORIGIN?.trim() ?? ''
+      let documentApiBackendConnected: boolean | null = null
+      let documentApiBackendHealth: Record<string, unknown> | null = null
+      if (backendOrigin) {
+        try {
+          const parsedOrigin = new URL(backendOrigin)
+          if (parsedOrigin.protocol === 'https:' && !parsedOrigin.username && !parsedOrigin.password) {
+            const backendResponse = await fetch(new URL('/api/health', parsedOrigin.origin), {
+              headers: { Accept: 'application/json' },
+              signal: AbortSignal.timeout(5000),
+            })
+            const payload: unknown = await backendResponse.json()
+            if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+              documentApiBackendHealth = payload as Record<string, unknown>
+              documentApiBackendConnected = backendResponse.ok && documentApiBackendHealth.ok === true
+            } else {
+              documentApiBackendConnected = false
+            }
+          } else {
+            documentApiBackendConnected = false
+          }
+        } catch {
+          documentApiBackendConnected = false
+        }
+      }
       return jsonResponse(
         {
           ok: true,
           runtime: 'cloudflare-workers',
           mode: 'basic-operations-phase-1',
+          documentApiBackendConfigured: Boolean(backendOrigin),
+          documentApiBackendConnected,
+          documentApiBackendHealth,
           databaseEngine: 'Neon PostgreSQL',
           databaseDriver: 'neon-serverless-websocket-transactions',
           databaseConfigured: dbStatus.configured,
@@ -631,7 +659,11 @@ async function handleApiRequest(
       )
     }
 
-    /* 11. Deferred Phase-2 Routes (Explicit 501 — never fake success) */
+    /* 11. Existing Node API bridge for document processing and AI routes.
+     * The Express implementation remains the source of truth for these endpoints.
+     * Requests are forwarded only to the explicitly configured HTTPS backend;
+     * authentication headers and request bodies are preserved.
+     */
     if (
       pathname.startsWith('/api/documents') ||
       pathname.startsWith('/api/teacher/documents') ||
@@ -642,10 +674,35 @@ async function handleApiRequest(
       pathname === '/api/exams/regrade-essay' ||
       pathname === '/api/contact'
     ) {
+      const configuredOrigin = env.BACKEND_ORIGIN?.trim()
+      if (configuredOrigin) {
+        let backendUrl: URL
+        try {
+          backendUrl = new URL(configuredOrigin)
+        } catch {
+          return errorResponse(500, 'BACKEND_ORIGIN không phải URL hợp lệ.', 'INVALID_BACKEND_ORIGIN')
+        }
+        if (backendUrl.protocol !== 'https:' || backendUrl.username || backendUrl.password) {
+          return errorResponse(500, 'BACKEND_ORIGIN phải là HTTPS origin hợp lệ, không chứa thông tin đăng nhập.', 'INVALID_BACKEND_ORIGIN')
+        }
+        const target = new URL(`${url.pathname}${url.search}`, backendUrl.origin)
+        const headers = new Headers(request.headers)
+        headers.delete('host')
+        headers.set('x-forwarded-host', url.host)
+        headers.set('x-forwarded-proto', 'https')
+        const hasBody = method !== 'GET' && method !== 'HEAD'
+        const upstreamRequest = new Request(target.toString(), {
+          method,
+          headers,
+          body: hasBody ? request.body : undefined,
+          redirect: 'manual',
+        })
+        return await fetch(upstreamRequest)
+      }
       return errorResponse(
         501,
-        'Chức năng này chưa khả dụng trên phiên bản vận hành cơ bản Cloudflare Workers (Giai đoạn 1) và sẽ được kích hoạt ở Giai đoạn 2.',
-        'PHASE2_DEFERRED'
+        'API xử lý tài liệu chưa được nối máy chủ Node.js. Cần cấu hình Worker Secret BACKEND_ORIGIN trỏ tới dịch vụ API HTTPS.',
+        'PHASE2_BACKEND_NOT_CONFIGURED'
       )
     }
 

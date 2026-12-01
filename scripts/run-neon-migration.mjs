@@ -57,7 +57,7 @@ async function run() {
     SELECT table_name
     FROM information_schema.tables
     WHERE table_schema = 'public'
-      AND table_name IN ('exam_attempts', 'users', 'role_definitions', 'admin_authorizations', 'admin_audit_logs')
+      AND table_name IN ('exam_attempts', 'users', 'role_definitions', 'admin_authorizations', 'admin_audit_logs', 'teacher_documents', 'google_drive_folders', 'question_import_drafts', 'teacher_allowlist')
     ORDER BY table_name
   `
 

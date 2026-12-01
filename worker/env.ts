@@ -2,6 +2,8 @@ import firebaseConfig from '../firebase-applet-config.json'
 
 export interface WorkerEnv {
   DATABASE_URL?: string
+  /** HTTPS origin of the Node.js API service that hosts the existing Express document/AI routes. */
+  BACKEND_ORIGIN?: string
   FIREBASE_PROJECT_ID?: string
   EXAM_SEALING_SECRET?: string
   ASSETS?: Fetcher
